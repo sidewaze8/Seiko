@@ -1,20 +1,2582 @@
-import React,{useState,useEffect,useMemo,useRef} from 'react';import{createRoot}from'react-dom/client';import{LayoutDashboard,ListTodo,Plus,MapPinned,Settings,ChevronDown,ChevronRight,Search,CheckCircle2,Clock3,AlertCircle,Menu,X,Sun,Moon,Archive,Download,Upload,Undo2,Camera,Mic,ArrowLeft,ClipboardCheck,FolderTree,Filter,Save,UserRound,ShieldCheck,Wifi,WifiOff,Trash2}from'lucide-react';import './style.css';
-const initial=[{id:'SK-001',title:'Correct patch panel labels',description:'Panel A labels do not match the room schedule.',project:'North Campus Cabling',building:'Building A',floor:'Floor 1',room:'101',category:'Labeling',priority:'High',assignee:'Alex',creator:'Clancy',status:'Open',due:'2026-12-23',group:'IDF / Rack Work',attachments:[],history:[{text:'Created by Clancy',at:'Demo'}]},{id:'SK-002',title:'Retest data outlet',description:'Retest drop 2A and record results.',project:'North Campus Cabling',building:'Building A',floor:'Floor 1',room:'102',category:'Testing',priority:'Normal',assignee:'Jordan',creator:'Clancy',status:'In Progress',due:'2026-12-26',group:'Testing',attachments:[],history:[{text:'Created by Clancy',at:'Demo'}]},{id:'SK-003',title:'Dress cables above ceiling',description:'Bundle and secure loose cable runs.',project:'North Campus Cabling',building:'Building A',floor:'Floor 2',room:'214',category:'Cable management',priority:'Normal',assignee:'Alex',creator:'Alex',status:'Ready for Review',due:'2026-12-24',group:'Pathways',attachments:[],history:[{text:'Submitted for review',at:'Demo'}]},{id:'SK-004',title:'Replace damaged keystone',description:'Replace damaged jack at workstation.',project:'North Campus Cabling',building:'Building B',floor:'Floor 1',room:'105',category:'Termination',priority:'Low',assignee:'Jordan',creator:'Jordan',status:'Approved',due:'2026-12-19',group:'Outlets',attachments:[],history:[{text:'Approved by Clancy',at:'Demo'}]}];
-const statuses=['Open','In Progress','Ready for Review','Approved','Reopened'];const categories=['Cable installation','Termination','Labeling','Testing','Cable management','Equipment installation','Pathway issues','General deficiencies'];const store='seiko-prototype-v1';const stamp=()=>new Date().toLocaleString();const load=()=>{try{let v=JSON.parse(localStorage.getItem(store));return Array.isArray(v)?v:initial}catch{return initial}};const cn=(s)=>s.toLowerCase().replaceAll(' ','-');
-function App(){const[items,setItems]=useState(load);const[page,setPage]=useState('Dashboard');const[theme,setTheme]=useState(localStorage.getItem('seiko-theme')||'dark');const[role,setRole]=useState('Supervisor');const[user,setUser]=useState('Clancy');const[active,setActive]=useState(null);const[editing,setEditing]=useState(false);const[query,setQuery]=useState('');const[filter,setFilter]=useState('All');const[collapsed,setCollapsed]=useState({});const[menu,setMenu]=useState(false);const[toast,setToast]=useState('');const[undo,setUndo]=useState(null);const[online,setOnline]=useState(navigator.onLine);const[fileInput]=useState(null);const[form,setForm]=useState(blank());const uploadRef=useRef();const importRef=useRef();const[projectArchived,setProjectArchived]=useState(false);
-function blank(){return{title:'',description:'',project:'North Campus Cabling',building:'Building A',floor:'Floor 1',room:'',category:'General deficiencies',priority:'Normal',assignee:'Unassigned',group:'General',due:''}}
-useEffect(()=>{try{localStorage.setItem(store,JSON.stringify(items))}catch{notify('Storage is full. Export a backup before adding more photos.')}},[items]);useEffect(()=>{localStorage.setItem('seiko-theme',theme);document.documentElement.dataset.theme=theme},[theme]);useEffect(()=>{const a=()=>setOnline(true),b=()=>setOnline(false);window.addEventListener('online',a);window.addEventListener('offline',b);return()=>{window.removeEventListener('online',a);window.removeEventListener('offline',b)}},[]);function notify(t){setToast(t);setTimeout(()=>setToast(''),3500)}function change(next,msg){setUndo(items);setItems(next);notify(msg)}function update(id,patch,label){change(items.map(i=>i.id===id?{...i,...patch,history:[{text:label+' by '+user,at:stamp()},...i.history]}:i),label);setActive(id)}function openNew(){setForm(blank());setActive(null);setEditing(true);setPage('Create Punch');setMenu(false)}function save(){if(!form.title.trim()||!form.room.trim()){notify('Title and room are required');return}const duplicate=items.some(i=>i.room.trim().toLowerCase()===form.room.trim().toLowerCase()&&i.category===form.category&&i.title.toLowerCase()===form.title.toLowerCase()&&i.status!=='Approved');if(duplicate&&!window.confirm('A similar open punch item exists in this room. Create anyway?'))return;let n=Math.max(0,...items.map(i=>Number(i.id.split('-')[1])||0))+1;let item={...form,id:'SK-'+String(n).padStart(3,'0'),creator:user,status:'Open',attachments:[],history:[{text:'Created by '+user,at:stamp()}]};change([item,...items],'Punch '+item.id+' created');setActive(item.id);setEditing(false);setPage('Punch Lists')}
-const visible=useMemo(()=>items.filter(i=>(filter==='All'||i.status===filter)&&(!query||[i.id,i.title,i.room,i.floor,i.building,i.assignee,i.group,i.category].join(' ').toLowerCase().includes(query.toLowerCase()))&&(page!=='My Tasks'||i.assignee===user)),[items,filter,query,page,user]);const counts=Object.fromEntries(statuses.map(s=>[s,items.filter(i=>i.status===s).length]));const approved=counts.Approved;const pct=items.length?Math.round(approved/items.length*100):0;const current=items.find(i=>i.id===active);const canEdit=i=>role==='Supervisor'||i.creator===user||i.assignee===user;const nav=['Dashboard','My Tasks','Punch Lists','Floor Plans','Administration'];function navigate(p){setPage(p);setActive(null);setEditing(false);setMenu(false);setFilter('All');setQuery('')}
-function attach(e){const f=e.target.files?.[0];if(!f||!current)return;if(f.size>1200000){notify('For this local prototype, choose a file smaller than 1.2 MB');return}const reader=new FileReader();reader.onload=()=>update(current.id,{attachments:[...(current.attachments||[]),{name:f.name,url:reader.result} ]},'Attached '+f.name);reader.readAsDataURL(f);e.target.value=''}
-function groupRows(rows,level=0){if(!rows.length)return <div className="empty">No items match your filters.</div>;const groups={};rows.forEach(i=>{let key=[i.project,i.building,i.floor,'Room '+i.room,i.group][level];(groups[key]??=[]).push(i)});return Object.entries(groups).map(([key,arr])=>{let id=level+':'+key+':'+arr[0].project+':'+arr[0].building+':'+arr[0].floor+':'+arr[0].room;let closed=collapsed[id];return <div key={id} className={'tree-level level-'+level}><button className="tree-head" onClick={()=>setCollapsed(c=>({...c,[id]:!c[id]}))}>{closed?<ChevronRight size={17}/>:<ChevronDown size={17}/>}<span>{key}</span><span className="count">{arr.filter(x=>x.status!=='Approved').length} open / {arr.length}</span></button>{!closed&&(level<4?groupRows(arr,level+1):arr.map(i=><button key={i.id} className="task-row" onClick={()=>setActive(i.id)}><span className={'status-dot '+cn(i.status)}/><span className="task-main"><b>{i.title}</b><small>{i.id} · {i.assignee} · {i.category}</small></span><span className={'badge '+cn(i.status)}>{i.status}</span><ChevronRight size={16}/></button>))}</div>})}
-return <div className="app"><aside className={'sidebar '+(menu?'show':'')}><div className="brand"><div className="brand-icon">誠</div><div><strong>SEIKŌ</strong><small>FIELD MANAGEMENT</small></div><button className="mobile-close" onClick={()=>setMenu(false)}><X/></button></div><div className="project-chip"><span className="live-dot"/> NORTH CAMPUS <small>DEMO PROJECT</small></div><div className="nav">{nav.map((n,j)=>{let Icon=[LayoutDashboard,ClipboardCheck,ListTodo,MapPinned,Settings][j];return <button key={n} className={page===n?'selected':''} onClick={()=>navigate(n)}><Icon size={19}/>{n}</button>})}</div><div className="side-bottom"><div className="account"><div className="avatar">{user.slice(0,1)}</div><div><b>{user}</b><small>{role} · Demo mode</small></div></div><div className="sync">{online?<Wifi size={15}/>:<WifiOff size={15}/>} {online?'Local draft saved':'Offline · local only'}</div></div></aside><main><header className="topbar"><button className="icon-btn hamburger" onClick={()=>setMenu(true)}><Menu/></button><div className="crumb">SEIKŌ <span>/</span> {page}</div><div className="top-actions"><span className="prototype-pill">LOCAL PROTOTYPE</span><button className="icon-btn" aria-label="Toggle theme" onClick={()=>setTheme(theme==='dark'?'light':'dark')}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button><button className="btn primary small" onClick={openNew}><Plus size={17}/> <span>New Punch</span></button></div></header><div className="content">
-{page==='Dashboard'&&<><div className="page-heading"><div><div className="eyebrow">FIELD OPERATIONS / OVERVIEW</div><h1>Good to see you, {user}.</h1><p>Here's where things stand across your project.</p></div><button className="btn primary" onClick={openNew}><Plus size={18}/> Create Punch</button></div><div className="stats"><div className="stat"><small>TOTAL PUNCH ITEMS</small><strong>{items.length}</strong><span>Across all locations</span></div><div className="stat"><small>OPEN / REOPENED</small><strong>{counts.Open+counts.Reopened}</strong><span>Needs attention</span></div><div className="stat"><small>AWAITING APPROVAL</small><strong>{counts['Ready for Review']}</strong><span>Ready for supervisor</span></div><div className="stat"><small>APPROVED</small><strong>{approved}</strong><span>Verified complete</span></div></div><div className="dashboard-grid"><section className="panel"><div className="section-title"><h2>Project progress</h2><span>{pct}% approved</span></div><div className="progress"><div style={{width:pct+'%'}}/></div><p className="muted">{approved} of {items.length} punch items approved</p><div className="mini-status">{statuses.map(s=><button key={s} onClick={()=>{navigate('Punch Lists');setFilter(s)}}><span className={'status-dot '+cn(s)}/>{s}<b>{counts[s]}</b></button>)}</div></section><section className="panel"><div className="section-title"><h2>Today's missions</h2><span>{items.filter(i=>i.assignee===user&&i.status!=='Approved').length} assigned</span></div>{items.filter(i=>i.assignee===user&&i.status!=='Approved').length?items.filter(i=>i.assignee===user&&i.status!=='Approved').slice(0,4).map(i=><button className="mission" key={i.id} onClick={()=>{setPage('My Tasks');setActive(i.id)}}><span className={'status-dot '+cn(i.status)}/><span><b>{i.title}</b><small>{i.floor} · Room {i.room}</small></span><ChevronRight size={16}/></button>):<div className="empty">No assigned missions. Switch to a technician account in Administration to preview.</div>}</section></div><section className="panel"><div className="section-title"><h2>Recent punch items</h2><button className="link" onClick={()=>navigate('Punch Lists')}>View all →</button></div>{items.slice(0,4).map(i=><button className="recent" key={i.id} onClick={()=>{setPage('Punch Lists');setActive(i.id)}}><span className="mono">{i.id}</span><span className="grow">{i.title}<small>{i.building} · {i.floor} · Room {i.room}</small></span><span className={'badge '+cn(i.status)}>{i.status}</span></button>)}</section></>}
-{(page==='Punch Lists'||page==='My Tasks')&&<><div className="page-heading"><div><div className="eyebrow">WORK QUEUE / {page.toUpperCase()}</div><h1>{page}</h1><p>{page==='My Tasks'?'Your assigned work, organized by location.':'Browse every punch item using collapsible nested groups.'}</p></div><button className="btn primary" onClick={openNew}><Plus size={18}/> New Punch</button></div><section className="panel"><div className="filters"><div className="search"><Search size={18}/><input placeholder="Search ID, room, issue, technician..." value={query} onChange={e=>setQuery(e.target.value)}/></div><select aria-label="Filter by status" value={filter} onChange={e=>setFilter(e.target.value)}>{['All',...statuses].map(s=><option key={s}>{s}</option>)}</select><button className="btn outline" onClick={()=>setCollapsed({})}>Expand all</button></div><div className="tree">{groupRows(visible)}</div></section></>}
-{page==='Create Punch'&&<><div className="page-heading"><div><div className="eyebrow">FIELD OPERATIONS / NEW ITEM</div><h1>Create punch item</h1><p>Capture the issue, identify its location, and assign responsibility.</p></div></div><section className="panel form-panel"><div className="form-grid"><label className="wide">Issue title *<input autoFocus value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="e.g. Correct mislabeled outlet"/></label><label className="wide">Description<textarea rows="3" value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="What needs to be corrected?"/></label>{[['Project','project',['North Campus Cabling']],['Building','building',['Building A','Building B']],['Floor','floor',['Floor 1','Floor 2','Floor 3']],['Room *','room',null],
-{page==='Administration'&&<><div className="page-heading"><div><div className="eyebrow">SYSTEM / LOCAL DEMO CONTROLS</div><h1>Administration</h1><p>Preview roles, manage backups, and configure your local workspace.</p></div></div><div className="dashboard-grid"><section className="panel"><h2>Preview as user</h2><p className="muted">Switch identities to test who can edit and approve. This is a demo switcher, not secure authentication.</p><label>User<select value={user} onChange={e=>{setUser(e.target.value);setRole(e.target.value==='Clancy'?'Supervisor':'Technician')}}>{['Clancy','Alex','Jordan'].map(n=><option key={n}>{n}</option>)}</select></label><div className="notice"><ShieldCheck size={18}/> Supervisors approve; technicians can edit items they created or are assigned.</div></section><section className="panel"><h2>Local data & backup</h2><p className="muted">Records are saved in this browser only. Export often; browser storage is not a cloud backup.</p><div className="stack"><button className="btn outline" onClick={()=>{const b=new Blob([JSON.stringify(items,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='seiko-punch-backup.json';a.click();URL.revokeObjectURL(a.href)}}><Download size={17}/> Export JSON backup</button><button className="btn outline" onClick={()=>importRef.current?.click()}><Upload size={17}/> Import JSON backup</button><input ref={importRef} type="file" accept=".json,application/json" hidden onChange={async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d)||!d.every(x=>x.id&&x.title&&x.status))throw Error();if(window.confirm('Replace all local punch items with this backup?'))change(d,'Backup imported')}catch{notify('Invalid backup file')}e.target.value=''}}/><button className="btn outline" onClick={()=>{if(window.confirm('Restore the four sample items? This replaces current local data.'))change(initial,'Sample data restored')}}><Undo2 size={17}/> Reset sample data</button></div></section></div><section className="panel"><h2>Project archive</h2><p className="muted">Preview archive visibility. Production archival will be enforced in the database.</p><button className="btn outline" onClick={()=>setProjectArchived(!projectArchived)}><Archive size={17}/>{projectArchived?'Restore demo project':'Archive demo project'}</button>{projectArchived&&<p className="notice">Demo project marked archived locally.</p>}</section></>}
-</div></main>
-{current&&page!=='Create Punch'&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setActive(null)}}><div className="drawer"><div className="drawer-top"><div><span className="eyebrow">PUNCH ITEM / {current.id}</span><h2>{current.title}</h2></div><button className="icon-btn" onClick={()=>setActive(null)} aria-label="Close"><X/></button></div><div className="drawer-body"><div className="drawer-badges"><span className={'badge '+cn(current.status)}>{current.status}</span><span className="badge neutral">{current.priority} priority</span></div><p>{current.description||'No description added.'}</p><div className="detail-grid">{[['Location',`${current.building} / ${current.floor} / Room ${current.room}`],['List',current.group],['Category',current.category],['Assigned',current.assignee],['Created by',current.creator],['Due',current.due||'Not set']].map(([a,b])=><div key={a}><small>{a}</small><b>{b}</b></div>)}</div><h3>Workflow</h3><div className="action-grid">{canEdit(current)&&['Open','Reopened'].includes(current.status)&&<button className="btn outline" onClick={()=>update(current.id,{status:'In Progress'},'Started work')}>Start work</button>}{canEdit(current)&&current.status==='In Progress'&&<button className="btn primary" onClick={()=>update(current.id,{status:'Ready for Review'},'Submitted for review')}>Submit for review</button>}{role==='Supervisor'&&current.status==='Ready for Review'&&<><button className="btn primary" onClick={()=>update(current.id,{status:'Approved'},'Approved')}>Approve</button><button className="btn outline" onClick={()=>update(current.id,{status:'Reopened'},'Reopened')}>Reopen</button></>}{role==='Supervisor'&&current.assignee==='Unassigned'&&<button className="btn outline" onClick={()=>update(current.id,{assignee:user},'Assigned to '+user)}>Assign to me</button>}{role==='Technician'&&current.assignee==='Unassigned'&&<button className="btn outline" onClick={()=>update(current.id,{assignee:user},'Claimed task')}>Claim task</button>}</div>{canEdit(current)&&<><h3>Edit details</h3><label>Assignee<select value={current.assignee} onChange={e=>update(current.id,{assignee:e.target.value},'Updated assignment')}>{['Unassigned','Alex','Jordan','Clancy'].map(x=><option key={x}>{x}</option>)}</select></label><label>Issue description<textarea rows="3" value={current.description} onChange={e=>{setItems(prev=>prev.map(i=>i.id===current.id?{...i,description:e.target.value}:i))}} onBlur={()=>update(current.id,{},'Updated description')}/></label></>}
-<h3>Attachments <span className="muted">({current.attachments?.length||0})</span></h3><p className="muted">Optional. Small photos and documents are stored locally for this prototype.</p>{current.attachments?.map((a,j)=><a key={j} className="attachment" href={a.url} download={a.name}>📎 {a.name}</a>)}{canEdit(current)&&<><button className="btn outline" onClick={()=>uploadRef.current?.click()}><Camera size={17}/> Add photo / file</button><input ref={uploadRef} type="file" accept="image/*,.pdf" hidden onChange={attach}/></>}
-<h3>Activity timeline</h3><div className="timeline">{current.history?.map((h,j)=><div key={j}><span className="timeline-dot"/><div><b>{h.text}</b><small>{h.at}</small></div></div>)}</div></div></div></div>}
-{undo&&<button className="undo" onClick={()=>{setItems(undo);setUndo(null);notify('Previous state restored')}}><Undo2 size={16}/> Undo last change</button>}{toast&&<div className="toast" role="status">{toast}</div>}</div>}
-createRoot(document.getElementById('root')).render(<App/>);
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useRef
+} from "react";
+
+import { createRoot } from "react-dom/client";
+
+import {
+  LayoutDashboard,
+  ClipboardCheck,
+  ListTodo,
+  Plus,
+  MapPinned,
+  Settings,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  Menu,
+  X,
+  Sun,
+  Moon,
+  Archive,
+  Download,
+  Upload,
+  Undo2,
+  Camera,
+  Save,
+  ShieldCheck,
+  Wifi,
+  WifiOff,
+  FolderTree,
+  FolderPlus,
+  Pencil,
+  MoveRight,
+  Trash2
+} from "lucide-react";
+
+import "./style.css";
+
+/* =========================================
+   SEIKŌ v0.2
+   FIELD MANAGEMENT PROTOTYPE
+   ========================================= */
+
+const ITEM_STORAGE = "seiko-prototype-v1";
+const STRUCTURE_STORAGE = "seiko-project-structure-v2";
+const PREFERENCES_STORAGE = "seiko-preferences-v2";
+
+const STATUSES = [
+  "Open",
+  "In Progress",
+  "Ready for Review",
+  "Approved",
+  "Reopened"
+];
+
+const CATEGORIES = [
+  "Cable installation",
+  "Termination",
+  "Labeling",
+  "Testing",
+  "Cable management",
+  "Equipment installation",
+  "Pathway issues",
+  "General deficiencies"
+];
+
+const USERS = ["Clancy", "Alex", "Jordan"];
+
+const DEFAULT_STRUCTURE = {
+  projects: [
+    {
+      id: "project-1",
+      name: "North Campus Cabling",
+      archived: false,
+      buildings: [
+        {
+          id: "building-1",
+          name: "Building A",
+          floors: [
+            { id: "floor-1", name: "Floor 1" },
+            { id: "floor-2", name: "Floor 2" },
+            { id: "floor-3", name: "Floor 3" }
+          ]
+        },
+        {
+          id: "building-2",
+          name: "Building B",
+          floors: [
+            { id: "floor-4", name: "Floor 1" }
+          ]
+        }
+      ]
+    }
+  ],
+  lists: [
+    {
+      id: "list-1",
+      name: "IDF / Rack Work",
+      parentId: null,
+      projectId: "project-1"
+    },
+    {
+      id: "list-2",
+      name: "Testing",
+      parentId: null,
+      projectId: "project-1"
+    },
+    {
+      id: "list-3",
+      name: "Pathways",
+      parentId: null,
+      projectId: "project-1"
+    },
+    {
+      id: "list-4",
+      name: "Outlets",
+      parentId: null,
+      projectId: "project-1"
+    }
+  ]
+};
+
+const DEFAULT_ITEMS = [
+  {
+    id: "SK-001",
+    title: "Correct patch panel labels",
+    description: "Panel A labels do not match the room schedule.",
+    project: "North Campus Cabling",
+    building: "Building A",
+    floor: "Floor 1",
+    room: "101",
+    category: "Labeling",
+    priority: "High",
+    assignee: "Alex",
+    creator: "Clancy",
+    status: "Open",
+    group: "IDF / Rack Work",
+    attachments: [],
+    history: [
+      { text: "Created by Clancy", at: "Demo" }
+    ]
+  },
+  {
+    id: "SK-002",
+    title: "Retest data outlet",
+    description: "Retest drop 2A and record results.",
+    project: "North Campus Cabling",
+    building: "Building A",
+    floor: "Floor 1",
+    room: "102",
+    category: "Testing",
+    priority: "Normal",
+    assignee: "Jordan",
+    creator: "Clancy",
+    status: "In Progress",
+    group: "Testing",
+    attachments: [],
+    history: [
+      { text: "Created by Clancy", at: "Demo" }
+    ]
+  },
+  {
+    id: "SK-003",
+    title: "Dress cables above ceiling",
+    description: "Bundle and secure loose cable runs.",
+    project: "North Campus Cabling",
+    building: "Building A",
+    floor: "Floor 2",
+    room: "214",
+    category: "Cable management",
+    priority: "Normal",
+    assignee: "Alex",
+    creator: "Alex",
+    status: "Ready for Review",
+    group: "Pathways",
+    attachments: [],
+    history: [
+      { text: "Submitted for review", at: "Demo" }
+    ]
+  },
+  {
+    id: "SK-004",
+    title: "Replace damaged keystone",
+    description: "Replace damaged jack at workstation.",
+    project: "North Campus Cabling",
+    building: "Building B",
+    floor: "Floor 1",
+    room: "105",
+    category: "Termination",
+    priority: "Low",
+    assignee: "Jordan",
+    creator: "Jordan",
+    status: "Approved",
+    group: "Outlets",
+    attachments: [],
+    history: [
+      { text: "Approved by Clancy", at: "Demo" }
+    ]
+  }
+];
+
+/* =========================================
+   UTILITIES
+   ========================================= */
+
+function uid(prefix) {
+  return `${prefix}-${crypto.randomUUID()}`;
+}
+
+function timestamp() {
+  return new Date().toLocaleString();
+}
+
+function readStorage(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value ? JSON.parse(value) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function statusClass(status) {
+  return status.toLowerCase().replaceAll(" ", "-");
+}
+
+function migrateItems(existing, structure) {
+  return existing.map(item => {
+    const project = structure.projects.find(
+      p => p.id === item.projectId ||
+      p.name === item.project
+    );
+
+    const building = project?.buildings.find(
+      b => b.id === item.buildingId ||
+      b.name === item.building
+    );
+
+    const floor = building?.floors.find(
+      f => f.id === item.floorId ||
+      f.name === item.floor
+    );
+
+    const list = structure.lists.find(
+      l =>
+        l.projectId === project?.id &&
+        l.name === item.group
+    );
+
+    return {
+      ...item,
+      projectId: project?.id || item.projectId || "",
+      buildingId: building?.id || item.buildingId || "",
+      floorId: floor?.id || item.floorId || "",
+      listId: item.listId ?? list?.id ?? null,
+      attachments: item.attachments || [],
+      history: item.history || []
+    };
+  });
+}
+
+/* =========================================
+   APPLICATION
+   ========================================= */
+
+function App() {
+  const [structure, setStructure] = useState(() =>
+    readStorage(STRUCTURE_STORAGE, DEFAULT_STRUCTURE)
+  );
+
+  const [items, setItems] = useState(() => {
+    const savedStructure = readStorage(
+      STRUCTURE_STORAGE,
+      DEFAULT_STRUCTURE
+    );
+
+    const savedItems = readStorage(
+      ITEM_STORAGE,
+      DEFAULT_ITEMS
+    );
+
+    return migrateItems(savedItems, savedStructure);
+  });
+
+  const [preferences, setPreferences] = useState(() =>
+    readStorage(PREFERENCES_STORAGE, {
+      activeProjectId: "project-1",
+      activeBuildingId: "building-1",
+      lastFloorByLocation: {}
+    })
+  );
+
+  const [page, setPage] = useState("Dashboard");
+
+  const [theme, setTheme] = useState(
+    localStorage.getItem("seiko-theme") || "dark"
+  );
+
+  const [user, setUser] = useState("Clancy");
+  const [role, setRole] = useState("Supervisor");
+
+  const [activeItemId, setActiveItemId] = useState(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+
+  const [collapsed, setCollapsed] = useState({});
+  const [selectedItems, setSelectedItems] = useState([]);
+
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [message, setMessage] = useState("");
+
+  const [undoState, setUndoState] = useState(null);
+
+  const [form, setForm] = useState({
+    title: "",
+    description: "",
+    floorId: "",
+    room: "",
+    category: "General deficiencies",
+    priority: "Normal",
+    assignee: "Unassigned"
+  });
+
+  const uploadRef = useRef(null);
+  const importRef = useRef(null);
+
+  const supervisor = role === "Supervisor";
+
+  const activeProject =
+    structure.projects.find(
+      p => p.id === preferences.activeProjectId
+    ) || structure.projects[0];
+
+  const activeBuilding =
+    activeProject?.buildings.find(
+      b => b.id === preferences.activeBuildingId
+    ) || activeProject?.buildings[0];
+
+  const activeItem = items.find(
+    item => item.id === activeItemId
+  );
+
+  const projectItems = items.filter(
+    item => item.projectId === activeProject?.id
+  );
+
+  const approvedCount = projectItems.filter(
+    item => item.status === "Approved"
+  ).length;
+
+  const progress = projectItems.length
+    ? Math.round(
+        (approvedCount / projectItems.length) * 100
+      )
+    : 0;
+
+  /* =========================================
+     STORAGE
+     ========================================= */
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        ITEM_STORAGE,
+        JSON.stringify(items)
+      );
+    } catch {
+      notify("Storage is full. Export a backup.");
+    }
+  }, [items]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      STRUCTURE_STORAGE,
+      JSON.stringify(structure)
+    );
+  }, [structure]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE,
+      JSON.stringify(preferences)
+    );
+  }, [preferences]);
+
+  useEffect(() => {
+    localStorage.setItem("seiko-theme", theme);
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    const connect = () => setOnline(true);
+    const disconnect = () => setOnline(false);
+
+    window.addEventListener("online", connect);
+    window.addEventListener("offline", disconnect);
+
+    return () => {
+      window.removeEventListener("online", connect);
+      window.removeEventListener("offline", disconnect);
+    };
+  }, []);
+
+  function notify(text) {
+    setMessage(text);
+    setTimeout(() => setMessage(""), 3500);
+  }
+
+  function saveItems(next, text) {
+    setUndoState(items);
+    setItems(next);
+    notify(text);
+  }
+
+  function updateItem(id, patch, action) {
+    const next = items.map(item => {
+      if (item.id !== id) return item;
+
+      return {
+        ...item,
+        ...patch,
+        history: [
+          {
+            text: `${action} by ${user}`,
+            at: timestamp()
+          },
+          ...item.history
+        ]
+      };
+    });
+
+    saveItems(next, action);
+  }
+
+  function canEdit(item) {
+    return (
+      supervisor ||
+      item.creator === user ||
+      item.assignee === user
+    );
+  }
+
+  function navigate(destination) {
+    setPage(destination);
+    setActiveItemId(null);
+    setMobileMenu(false);
+    setSearch("");
+    setStatusFilter("All");
+  }
+
+  /* =========================================
+     PROJECT MANAGEMENT
+     ========================================= */
+
+  function createProject() {
+    if (!supervisor) return;
+
+    const name = prompt("New project name:");
+    if (!name?.trim()) return;
+
+    const project = {
+      id: uid("project"),
+      name: name.trim(),
+      archived: false,
+      buildings: []
+    };
+
+    setStructure(previous => ({
+      ...previous,
+      projects: [...previous.projects, project]
+    }));
+
+    setPreferences(previous => ({
+      ...previous,
+      activeProjectId: project.id,
+      activeBuildingId: ""
+    }));
+
+    notify("Project created");
+  }
+
+  function renameProject(projectId) {
+    if (!supervisor) return;
+
+    const project = structure.projects.find(
+      p => p.id === projectId
+    );
+
+    const name = prompt("Project name:", project?.name);
+    if (!name?.trim()) return;
+
+    setStructure(previous => ({
+      ...previous,
+      projects: previous.projects.map(p =>
+        p.id === projectId
+          ? { ...p, name: name.trim() }
+          : p
+      )
+    }));
+  }
+
+  function createBuilding(projectId) {
+    if (!supervisor) return;
+
+    const name = prompt("Building name:");
+    if (!name?.trim()) return;
+
+    const building = {
+      id: uid("building"),
+      name: name.trim(),
+      floors: []
+    };
+
+    setStructure(previous => ({
+      ...previous,
+      projects: previous.projects.map(project =>
+        project.id === projectId
+          ? {
+              ...project,
+              buildings: [
+                ...project.buildings,
+                building
+              ]
+            }
+          : project
+      )
+    }));
+
+    notify("Building created");
+  }
+
+  function renameBuilding(projectId, buildingId) {
+    if (!supervisor) return;
+
+    const project = structure.projects.find(
+      p => p.id === projectId
+    );
+
+    const building = project?.buildings.find(
+      b => b.id === buildingId
+    );
+
+    const name = prompt(
+      "Building name:",
+      building?.name
+    );
+
+    if (!name?.trim()) return;
+
+    setStructure(previous => ({
+      ...previous,
+      projects: previous.projects.map(project =>
+        project.id === projectId
+          ? {
+              ...project,
+              buildings: project.buildings.map(b =>
+                b.id === buildingId
+                  ? { ...b, name: name.trim() }
+                  : b
+              )
+            }
+          : project
+      )
+    }));
+  }
+
+  function createFloor(projectId, buildingId) {
+    if (!supervisor) return;
+
+    const name = prompt("Floor name:");
+    if (!name?.trim()) return;
+
+    const floor = {
+      id: uid("floor"),
+      name: name.trim()
+    };
+
+    setStructure(previous => ({
+      ...previous,
+      projects: previous.projects.map(project =>
+        project.id === projectId
+          ? {
+              ...project,
+              buildings: project.buildings.map(building =>
+                building.id === buildingId
+                  ? {
+                      ...building,
+                      floors: [
+                        ...building.floors,
+                        floor
+                      ]
+                    }
+                  : building
+              )
+            }
+          : project
+      )
+    }));
+
+    notify("Floor created");
+  }
+
+  function renameFloor(projectId, buildingId, floorId) {
+    if (!supervisor) return;
+
+    const building = structure.projects
+      .find(p => p.id === projectId)
+      ?.buildings.find(b => b.id === buildingId);
+
+    const floor = building?.floors.find(
+      f => f.id === floorId
+    );
+
+    const name = prompt("Floor name:", floor?.name);
+    if (!name?.trim()) return;
+
+    setStructure(previous => ({
+      ...previous,
+      projects: previous.projects.map(project =>
+        project.id === projectId
+          ? {
+              ...project,
+              buildings: project.buildings.map(building =>
+                building.id === buildingId
+                  ? {
+                      ...building,
+                      floors: building.floors.map(f =>
+                        f.id === floorId
+                          ? { ...f, name: name.trim() }
+                          : f
+                      )
+                    }
+                  : building
+              )
+            }
+          : project
+      )
+    }));
+  }
+
+  function archiveProject(projectId) {
+    if (!supervisor) return;
+
+    setStructure(previous => ({
+      ...previous,
+      projects: previous.projects.map(project =>
+        project.id === projectId
+          ? {
+              ...project,
+              archived: !project.archived
+            }
+          : project
+      )
+    }));
+
+    notify("Project archive status updated");
+  }
+
+  /* =========================================
+     CUSTOM LIST MANAGEMENT
+     ========================================= */
+
+  function createList(parentId = null) {
+    if (!supervisor || !activeProject) return;
+
+    const name = prompt("New list name:");
+    if (!name?.trim()) return;
+
+    const list = {
+      id: uid("list"),
+      name: name.trim(),
+      parentId,
+      projectId: activeProject.id
+    };
+
+    setStructure(previous => ({
+      ...previous,
+      lists: [...previous.lists, list]
+    }));
+
+    notify("List created");
+  }
+
+  function renameList(listId) {
+    if (!supervisor) return;
+
+    const list = structure.lists.find(
+      l => l.id === listId
+    );
+
+    const name = prompt("List name:", list?.name);
+    if (!name?.trim()) return;
+
+    setStructure(previous => ({
+      ...previous,
+      lists: previous.lists.map(l =>
+        l.id === listId
+          ? { ...l, name: name.trim() }
+          : l
+      )
+    }));
+
+    notify("List renamed");
+  }
+
+  function deleteList(listId) {
+    if (!supervisor) return;
+
+    const hasItems = items.some(
+      item => item.listId === listId
+    );
+
+    const hasChildren = structure.lists.some(
+      list => list.parentId === listId
+    );
+
+    if (hasItems || hasChildren) {
+      notify("Move items and sublists before deleting.");
+      return;
+    }
+
+    if (!confirm("Delete this empty list?")) return;
+
+    setStructure(previous => ({
+      ...previous,
+      lists: previous.lists.filter(
+        list => list.id !== listId
+      )
+    }));
+
+    notify("List deleted");
+  }
+
+  function moveList(listId, destinationId) {
+    if (!supervisor) return;
+
+    if (listId === destinationId) {
+      notify("A list cannot contain itself.");
+      return;
+    }
+
+    const source = structure.lists.find(
+      l => l.id === listId
+    );
+
+    const destination = structure.lists.find(
+      l => l.id === destinationId
+    );
+
+    if (
+      destination &&
+      source?.projectId !== destination.projectId
+    ) {
+      notify("Lists must belong to the same project.");
+      return;
+    }
+
+    let parent = destination;
+
+    while (parent) {
+      if (parent.id === listId) {
+        notify("Circular nesting is not allowed.");
+        return;
+      }
+
+      parent = structure.lists.find(
+        l => l.id === parent.parentId
+      );
+    }
+
+    setStructure(previous => ({
+      ...previous,
+      lists: previous.lists.map(list =>
+        list.id === listId
+          ? { ...list, parentId: destinationId }
+          : list
+      )
+    }));
+
+    notify("List moved");
+  }
+
+  /* =========================================
+     PUNCH CREATION
+     ========================================= */
+
+  function newPunch() {
+    if (!activeProject || !activeBuilding) {
+      notify("Select a project and building first.");
+      return;
+    }
+
+    const key =
+      `${user}:${activeProject.id}:${activeBuilding.id}`;
+
+    const rememberedFloor =
+      preferences.lastFloorByLocation[key];
+
+    setForm({
+      title: "",
+      description: "",
+      floorId:
+        rememberedFloor ||
+        activeBuilding.floors[0]?.id ||
+        "",
+      room: "",
+      category: "General deficiencies",
+      priority: "Normal",
+      assignee: "Unassigned"
+    });
+
+    setPage("Create Punch");
+    setActiveItemId(null);
+  }
+
+  function createPunch() {
+    if (!form.title.trim() || !form.room.trim()) {
+      notify("Issue title and room are required.");
+      return;
+    }
+
+    if (!form.floorId) {
+      notify("Select a floor.");
+      return;
+    }
+
+    const duplicate = items.some(item =>
+      item.projectId === activeProject.id &&
+      item.buildingId === activeBuilding.id &&
+      item.floorId === form.floorId &&
+      item.room.toLowerCase() ===
+        form.room.trim().toLowerCase() &&
+      item.title.toLowerCase() ===
+        form.title.trim().toLowerCase() &&
+      item.status !== "Approved"
+    );
+
+    if (
+      duplicate &&
+      !confirm("A similar punch item exists. Continue?")
+    ) {
+      return;
+    }
+
+    const nextNumber =
+      Math.max(
+        0,
+        ...items.map(item =>
+          Number(item.id.split("-")[1]) || 0
+        )
+      ) + 1;
+
+    const floor = activeBuilding.floors.find(
+      f => f.id === form.floorId
+    );
+
+    const item = {
+      id: `SK-${String(nextNumber).padStart(3, "0")}`,
+      title: form.title.trim(),
+      description: form.description,
+      projectId: activeProject.id,
+      buildingId: activeBuilding.id,
+      floorId: form.floorId,
+      project: activeProject.name,
+      building: activeBuilding.name,
+      floor: floor?.name || "",
+      room: form.room.trim(),
+      category: form.category,
+      priority: form.priority,
+      assignee: form.assignee,
+      creator: user,
+      status: "Open",
+      listId: null,
+      attachments: [],
+      history: [
+        {
+          text: `Created by ${user}`,
+          at: timestamp()
+        }
+      ]
+    };
+
+    saveItems([item, ...items], "Punch created");
+
+    const key =
+      `${user}:${activeProject.id}:${activeBuilding.id}`;
+
+    setPreferences(previous => ({
+      ...previous,
+      lastFloorByLocation: {
+        ...previous.lastFloorByLocation,
+        [key]: form.floorId
+      }
+    }));
+
+    setPage("Punch Lists");
+    setActiveItemId(item.id);
+  }
+
+  /* =========================================
+     MOVING PUNCH ITEMS
+     ========================================= */
+
+  function movePunch(itemId, listId) {
+    if (!supervisor) return;
+
+    const destination = structure.lists.find(
+      list => list.id === listId
+    );
+
+    if (
+      destination &&
+      destination.projectId !== activeProject.id
+    ) {
+      notify("Destination belongs to another project.");
+      return;
+    }
+
+    const next = items.map(item => {
+      if (item.id !== itemId) return item;
+
+      return {
+        ...item,
+        listId,
+        history: [
+          {
+            text: `Moved to ${
+              destination?.name || "Unassigned"
+            } by ${user}`,
+            at: timestamp()
+          },
+          ...item.history
+        ]
+      };
+    });
+
+    saveItems(next, "Punch moved");
+  }
+
+  function moveSelected(listId) {
+    if (!supervisor || !selectedItems.length) return;
+
+    const destination = structure.lists.find(
+      list => list.id === listId
+    );
+
+    if (
+      destination &&
+      destination.projectId !== activeProject.id
+    ) {
+      notify("Invalid destination.");
+      return;
+    }
+
+    const next = items.map(item => {
+      if (!selectedItems.includes(item.id)) return item;
+
+      return {
+        ...item,
+        listId,
+        history: [
+          {
+            text: `Bulk moved by ${user}`,
+            at: timestamp()
+          },
+          ...item.history
+        ]
+      };
+    });
+
+    saveItems(next, `${selectedItems.length} items moved`);
+    setSelectedItems([]);
+  }
+
+  function chooseMove(itemId) {
+    const options = structure.lists.filter(
+      list => list.projectId === activeProject.id
+    );
+
+    const choices = options
+      .map((list, index) => `${index + 1}. ${list.name}`)
+      .join("\n");
+
+    const answer = prompt(
+      `Move to which list?\n0. Unassigned\n${choices}`
+    );
+
+    if (answer === null) return;
+
+    const index = Number(answer);
+
+    if (!Number.isInteger(index) ||
+        index < 0 ||
+        index > options.length) {
+      notify("Invalid selection.");
+      return;
+    }
+
+    movePunch(
+      itemId,
+      index === 0 ? null : options[index - 1].id
+    );
+  }
+
+  function chooseBulkMove() {
+    const options = structure.lists.filter(
+      list => list.projectId === activeProject.id
+    );
+
+    const choices = options
+      .map((list, index) => `${index + 1}. ${list.name}`)
+      .join("\n");
+
+    const answer = prompt(
+      `Move selected items:\n0. Unassigned\n${choices}`
+    );
+
+    if (answer === null) return;
+
+    const index = Number(answer);
+
+    if (!Number.isInteger(index) ||
+        index < 0 ||
+        index > options.length) {
+      notify("Invalid selection.");
+      return;
+    }
+
+    moveSelected(
+      index === 0 ? null : options[index - 1].id
+    );
+  }
+
+  function toggleSelection(itemId) {
+    setSelectedItems(previous =>
+      previous.includes(itemId)
+        ? previous.filter(id => id !== itemId)
+        : [...previous, itemId]
+    );
+  }
+
+  /* =========================================
+     FILE ATTACHMENTS
+     ========================================= */
+
+  function attachFile(event) {
+    const file = event.target.files?.[0];
+
+    if (!file || !activeItem) return;
+
+    if (file.size > 1200000) {
+      notify("Choose a file smaller than 1.2 MB.");
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      updateItem(
+        activeItem.id,
+        {
+          attachments: [
+            ...activeItem.attachments,
+            {
+              name: file.name,
+              url: reader.result
+            }
+          ]
+        },
+        `Attached ${file.name}`
+      );
+    };
+
+    reader.readAsDataURL(file);
+    event.target.value = "";
+  }
+
+  /* =========================================
+     LIST DISPLAY
+     ========================================= */
+
+  const visibleItems = useMemo(() => {
+    return projectItems.filter(item => {
+      if (
+        statusFilter !== "All" &&
+        item.status !== statusFilter
+      ) {
+        return false;
+      }
+
+      if (
+        page === "My Tasks" &&
+        item.assignee !== user
+      ) {
+        return false;
+      }
+
+      const text = [
+        item.id,
+        item.title,
+        item.room,
+        item.category,
+        item.assignee
+      ].join(" ").toLowerCase();
+
+      return text.includes(search.toLowerCase());
+    });
+  }, [
+    items,
+    page,
+    user,
+    search,
+    statusFilter,
+    preferences.activeProjectId
+  ]);
+
+  function toggleCollapse(id) {
+    setCollapsed(previous => ({
+      ...previous,
+      [id]: !previous[id]
+    }));
+  }
+
+  function renderPunch(item) {
+    return (
+      <div
+        key={item.id}
+        className="task-row"
+        draggable={supervisor}
+        onDragStart={event => {
+          event.dataTransfer.setData(
+            "text/plain",
+            item.id
+          );
+        }}
+      >
+        {supervisor && (
+          <input
+            type="checkbox"
+            style={{ width: 18 }}
+            checked={selectedItems.includes(item.id)}
+            onChange={() => toggleSelection(item.id)}
+          />
+        )}
+
+        <button
+          className="task-main"
+          style={{
+            background: "none",
+            border: 0,
+            color: "inherit",
+            textAlign: "left",
+            cursor: "pointer"
+          }}
+          onClick={() => setActiveItemId(item.id)}
+        >
+          <b>{item.title}</b>
+          <small>
+            {item.id} · Room {item.room} · {item.assignee}
+          </small>
+        </button>
+
+        <span className={`badge ${statusClass(item.status)}`}>
+          {item.status}
+        </span>
+
+        {supervisor && (
+          <button
+            className="icon-btn"
+            title="Move punch"
+            onClick={() => chooseMove(item.id)}
+          >
+            <MoveRight size={17} />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  function renderCustomList(list, rows) {
+    const children = structure.lists.filter(
+      child => child.parentId === list.id
+    );
+
+    const ownItems = rows.filter(
+      item => item.listId === list.id
+    );
+
+    const expanded = !collapsed[list.id];
+
+    return (
+      <div key={list.id} className="tree-level">
+        <div
+          className="tree-head"
+          onDragOver={event => {
+            if (supervisor) event.preventDefault();
+          }}
+          onDrop={event => {
+            event.preventDefault();
+
+            if (!supervisor) return;
+
+            const itemId =
+              event.dataTransfer.getData("text/plain");
+
+            const item = items.find(i => i.id === itemId);
+
+            if (item && item.projectId === list.projectId) {
+              movePunch(itemId, list.id);
+            }
+          }}
+        >
+          <button
+            className="icon-btn"
+            onClick={() => toggleCollapse(list.id)}
+          >
+            {expanded
+              ? <ChevronDown size={17} />
+              : <ChevronRight size={17} />}
+          </button>
+
+          <span style={{ flex: 1 }}>{list.name}</span>
+
+          {supervisor && (
+            <>
+              <button
+                className="icon-btn"
+                title="Add sublist"
+                onClick={() => createList(list.id)}
+              >
+                <Plus size={16} />
+              </button>
+
+              <button
+                className="icon-btn"
+                title="Rename list"
+                onClick={() => renameList(list.id)}
+              >
+                <Pencil size={15} />
+              </button>
+
+              <button
+                className="icon-btn"
+                title="Move list"
+                onClick={() => {
+                  const options = structure.lists.filter(
+                    l =>
+                      l.projectId === list.projectId &&
+                      l.id !== list.id
+                  );
+
+                  const answer = prompt(
+                    "Enter parent list number, or 0 for root:\n" +
+                    "0. Root\n" +
+                    options.map(
+                      (l, i) => `${i + 1}. ${l.name}`
+                    ).join("\n")
+                  );
+
+                  if (answer === null) return;
+
+                  const index = Number(answer);
+
+                  if (
+                    !Number.isInteger(index) ||
+                    index < 0 ||
+                    index > options.length
+                  ) {
+                    notify("Invalid selection");
+                    return;
+                  }
+
+                  moveList(
+                    list.id,
+                    index === 0
+                      ? null
+                      : options[index - 1].id
+                  );
+                }}
+              >
+                <MoveRight size={15} />
+              </button>
+
+              <button
+                className="icon-btn"
+                title="Delete empty list"
+                onClick={() => deleteList(list.id)}
+              >
+                <Trash2 size={15} />
+              </button>
+            </>
+          )}
+        </div>
+
+        {expanded && (
+          <div style={{ paddingLeft: 16 }}>
+            {children.map(child =>
+              renderCustomList(child, rows)
+            )}
+
+            {ownItems.map(renderPunch)}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderLocationTree() {
+    if (!activeProject) {
+      return <div className="empty">No project selected.</div>;
+    }
+
+    return activeProject.buildings.map(building => {
+      const buildingItems = visibleItems.filter(
+        item => item.buildingId === building.id
+      );
+
+      return (
+        <div key={building.id} className="tree-level">
+          <button
+            className="tree-head"
+            onClick={() => toggleCollapse(building.id)}
+          >
+            {collapsed[building.id]
+              ? <ChevronRight size={17} />
+              : <ChevronDown size={17} />}
+
+            {building.name}
+          </button>
+
+          {!collapsed[building.id] &&
+            building.floors.map(floor => {
+              const floorItems = buildingItems.filter(
+                item => item.floorId === floor.id
+              );
+
+              const rooms = [
+                ...new Set(
+                  floorItems.map(item => item.room)
+                )
+              ];
+
+              return (
+                <div
+                  key={floor.id}
+                  className="tree-level"
+                >
+                  <button
+                    className="tree-head"
+                    onClick={() =>
+                      toggleCollapse(floor.id)
+                    }
+                  >
+                    {collapsed[floor.id]
+                      ? <ChevronRight size={17} />
+                      : <ChevronDown size={17} />}
+
+                    {floor.name}
+
+                    <span className="count">
+                      {floorItems.length} items
+                    </span>
+                  </button>
+
+                  {!collapsed[floor.id] &&
+                    rooms.map(room => {
+                      const roomItems = floorItems.filter(
+                        item => item.room === room
+                      );
+
+                      return (
+                        <div
+                          key={`${floor.id}-${room}`}
+                          className="tree-level"
+                        >
+                          <button
+                            className="tree-head"
+                            onClick={() =>
+                              toggleCollapse(
+                                `${floor.id}-${room}`
+                              )
+                            }
+                          >
+                            {collapsed[
+                              `${floor.id}-${room}`
+                            ]
+                              ? <ChevronRight size={17} />
+                              : <ChevronDown size={17} />}
+
+                            Room {room}
+                          </button>
+
+                          {!collapsed[
+                            `${floor.id}-${room}`
+                          ] && roomItems.map(renderPunch)}
+                        </div>
+                      );
+                    })}
+                </div>
+              );
+            })}
+        </div>
+      );
+    });
+  }
+
+  /* =========================================
+     BACKUP
+     ========================================= */
+
+  function exportBackup() {
+    const backup = {
+      version: "0.2",
+      items,
+      structure,
+      preferences
+    };
+
+    const blob = new Blob(
+      [JSON.stringify(backup, null, 2)],
+      { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "seiko-v02-backup.json";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  }
+
+  async function importBackup(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const data = JSON.parse(await file.text());
+
+      const importedItems = Array.isArray(data)
+        ? data
+        : data.items;
+
+      if (
+        !Array.isArray(importedItems) ||
+        !importedItems.every(
+          item => item.id && item.title && item.status
+        )
+      ) {
+        throw new Error("Invalid backup");
+      }
+
+      if (!confirm("Replace current local data?")) {
+        return;
+      }
+
+      const importedStructure =
+        data.structure || structure;
+
+      setStructure(importedStructure);
+
+      setItems(
+        migrateItems(importedItems, importedStructure)
+      );
+
+      if (data.preferences) {
+        setPreferences(data.preferences);
+      }
+
+      notify("Backup imported");
+    } catch {
+      notify("Unable to import backup");
+    }
+
+    event.target.value = "";
+  }
+
+  /* =========================================
+     NAVIGATION
+     ========================================= */
+
+  const navigation = [
+    ["Dashboard", LayoutDashboard],
+    ["My Tasks", ClipboardCheck],
+    ["Punch Lists", ListTodo],
+    ["Floor Plans", MapPinned],
+    ["Administration", Settings]
+  ];
+
+  if (supervisor) {
+    navigation.splice(
+      3,
+      0,
+      ["Manage Projects", FolderTree]
+    );
+  }
+
+  /* =========================================
+     INTERFACE
+     ========================================= */
+
+  return (
+    <div className="app">
+
+      {/* SIDEBAR */}
+
+      <aside
+        className={
+          "sidebar " + (mobileMenu ? "show" : "")
+        }
+      >
+        <div className="brand">
+          <div className="brand-icon">誠</div>
+
+          <div>
+            <strong>SEIKŌ</strong>
+            <small>FIELD MANAGEMENT</small>
+          </div>
+
+          <button
+            className="mobile-close"
+            onClick={() => setMobileMenu(false)}
+          >
+            <X />
+          </button>
+        </div>
+
+        <div className="project-chip">
+          <span className="live-dot" />
+          {activeProject?.name || "NO PROJECT"}
+          <small>ACTIVE WORKSPACE</small>
+        </div>
+
+        <div className="nav">
+          {navigation.map(([name, Icon]) => (
+            <button
+              key={name}
+              className={
+                page === name ? "selected" : ""
+              }
+              onClick={() => navigate(name)}
+            >
+              <Icon size={19} />
+              {name}
+            </button>
+          ))}
+        </div>
+
+        <div className="side-bottom">
+          <div className="account">
+            <div className="avatar">
+              {user[0]}
+            </div>
+
+            <div>
+              <b>{user}</b>
+              <small>{role} · Demo mode</small>
+            </div>
+          </div>
+
+          <div className="sync">
+            {online
+              ? <Wifi size={15} />
+              : <WifiOff size={15} />}
+
+            {online
+              ? "Saved locally"
+              : "Offline · local storage"}
+          </div>
+        </div>
+      </aside>
+
+      {/* MAIN CONTENT */}
+
+      <main>
+        <header className="topbar">
+          <button
+            className="icon-btn hamburger"
+            onClick={() => setMobileMenu(true)}
+          >
+            <Menu />
+          </button>
+
+          <div className="crumb">
+            SEIKŌ <span>/</span> {page}
+          </div>
+
+          <div className="top-actions">
+            <span className="prototype-pill">
+              PROTOTYPE v0.2
+            </span>
+
+            <button
+              className="icon-btn"
+              onClick={() =>
+                setTheme(
+                  theme === "dark" ? "light" : "dark"
+                )
+              }
+            >
+              {theme === "dark"
+                ? <Sun size={19} />
+                : <Moon size={19} />}
+            </button>
+
+            <button
+              className="btn primary small"
+              onClick={newPunch}
+            >
+              <Plus size={17} />
+              New Punch
+            </button>
+          </div>
+        </header>
+
+        <div className="content">
+
+          {/* DASHBOARD */}
+
+          {page === "Dashboard" && (
+            <>
+              <div className="page-heading">
+                <div>
+                  <div className="eyebrow">
+                    FIELD OPERATIONS / OVERVIEW
+                  </div>
+
+                  <h1>Good to see you, {user}.</h1>
+
+                  <p>
+                    {activeProject?.name ||
+                      "Select a project"}
+                  </p>
+                </div>
+
+                <button
+                  className="btn primary"
+                  onClick={newPunch}
+                >
+                  <Plus size={18} />
+                  Create Punch
+                </button>
+              </div>
+
+              <div className="stats">
+                {[
+                  ["TOTAL ITEMS", projectItems.length],
+                  [
+                    "OPEN",
+                    projectItems.filter(
+                      i =>
+                        i.status === "Open" ||
+                        i.status === "Reopened"
+                    ).length
+                  ],
+                  [
+                    "AWAITING APPROVAL",
+                    projectItems.filter(
+                      i => i.status === "Ready for Review"
+                    ).length
+                  ],
+                  ["APPROVED", approvedCount]
+                ].map(([label, value]) => (
+                  <div className="stat" key={label}>
+                    <small>{label}</small>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+              </div>
+
+              <div className="dashboard-grid">
+                <section className="panel">
+                  <h2>Project progress</h2>
+
+                  <div className="progress">
+                    <div
+                      style={{ width: `${progress}%` }}
+                    />
+                  </div>
+
+                  <p className="muted">
+                    {progress}% approved
+                  </p>
+                </section>
+
+                <section className="panel">
+                  <h2>Today's missions</h2>
+
+                  {projectItems
+                    .filter(
+                      item =>
+                        item.assignee === user &&
+                        item.status !== "Approved"
+                    )
+                    .map(item => (
+                      <button
+                        key={item.id}
+                        className="mission"
+                        onClick={() =>
+                          setActiveItemId(item.id)
+                        }
+                      >
+                        <span>{item.title}</span>
+                        <ChevronRight size={16} />
+                      </button>
+                    ))}
+                </section>
+              </div>
+            </>
+          )}
+
+          {/* PUNCH LISTS */}
+
+          {(page === "Punch Lists" ||
+            page === "My Tasks") && (
+            <>
+              <div className="page-heading">
+                <div>
+                  <div className="eyebrow">
+                    FIELD OPERATIONS
+                  </div>
+
+                  <h1>{page}</h1>
+
+                  <p>
+                    Location-based and customizable
+                    punch organization.
+                  </p>
+                </div>
+              </div>
+
+              <section className="panel">
+                <div className="filters">
+                  <div className="search">
+                    <Search size={18} />
+
+                    <input
+                      placeholder="Search punch items..."
+                      value={search}
+                      onChange={event =>
+                        setSearch(event.target.value)
+                      }
+                    />
+                  </div>
+
+                  <select
+                    value={statusFilter}
+                    onChange={event =>
+                      setStatusFilter(event.target.value)
+                    }
+                  >
+                    {["All", ...STATUSES].map(status => (
+                      <option key={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {supervisor && selectedItems.length > 0 && (
+                  <div className="notice">
+                    {selectedItems.length} selected
+
+                    <button
+                      className="btn primary"
+                      onClick={chooseBulkMove}
+                    >
+                      <MoveRight size={16} />
+                      Move Selected
+                    </button>
+
+                    <button
+                      className="btn outline"
+                      onClick={() => setSelectedItems([])}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
+                <h2>Locations</h2>
+
+                <div className="tree">
+                  {renderLocationTree()}
+                </div>
+
+                <h2 style={{ marginTop: 30 }}>
+                  Custom Lists
+                </h2>
+
+                {supervisor && (
+                  <button
+                    className="btn outline"
+                    onClick={() => createList()}
+                  >
+                    <FolderPlus size={17} />
+                    Add List
+                  </button>
+                )}
+
+                <div className="tree">
+                  {structure.lists
+                    .filter(
+                      list =>
+                        list.projectId === activeProject?.id &&
+                        list.parentId === null
+                    )
+                    .map(list =>
+                      renderCustomList(
+                        list,
+                        visibleItems
+                      )
+                    )}
+                </div>
+
+                <h3>Unassigned to custom lists</h3>
+
+                {visibleItems
+                  .filter(item => !item.listId)
+                  .map(renderPunch)}
+              </section>
+            </>
+          )}
+
+          {/* CREATE PUNCH */}
+
+          {page === "Create Punch" && (
+            <>
+              <div className="page-heading">
+                <div>
+                  <div className="eyebrow">
+                    FIELD OPERATIONS / NEW ITEM
+                  </div>
+
+                  <h1>Create Punch Item</h1>
+
+                  <p>
+                    {activeProject?.name} /
+                    {" "}{activeBuilding?.name}
+                  </p>
+                </div>
+              </div>
+
+              <section className="panel form-panel">
+                <div className="form-grid">
+
+                  <label className="wide">
+                    Issue Title *
+
+                    <input
+                      autoFocus
+                      value={form.title}
+                      onChange={event =>
+                        setForm({
+                          ...form,
+                          title: event.target.value
+                        })
+                      }
+                      placeholder="Describe the issue"
+                    />
+                  </label>
+
+                  <label>
+                    Floor *
+
+                    <select
+                      value={form.floorId}
+                      onChange={event =>
+                        setForm({
+                          ...form,
+                          floorId: event.target.value
+                        })
+                      }
+                    >
+                      {activeBuilding?.floors.map(floor => (
+                        <option
+                          key={floor.id}
+                          value={floor.id}
+                        >
+                          {floor.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Room *
+
+                    <input
+                      value={form.room}
+                      onChange={event =>
+                        setForm({
+                          ...form,
+                          room: event.target.value
+                        })
+                      }
+                      placeholder="e.g. 214"
+                    />
+                  </label>
+
+                  <label className="wide">
+                    Description
+
+                    <textarea
+                      rows="3"
+                      value={form.description}
+                      onChange={event =>
+                        setForm({
+                          ...form,
+                          description: event.target.value
+                        })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Category
+
+                    <select
+                      value={form.category}
+                      onChange={event =>
+                        setForm({
+                          ...form,
+                          category: event.target.value
+                        })
+                      }
+                    >
+                      {CATEGORIES.map(category => (
+                        <option key={category}>
+                          {category}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Priority
+
+                    <select
+                      value={form.priority}
+                      onChange={event =>
+                        setForm({
+                          ...form,
+                          priority: event.target.value
+                        })
+                      }
+                    >
+                      {[
+                        "Low",
+                        "Normal",
+                        "High",
+                        "Critical"
+                      ].map(priority => (
+                        <option key={priority}>
+                          {priority}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Assign To
+
+                    <select
+                      value={form.assignee}
+                      onChange={event =>
+                        setForm({
+                          ...form,
+                          assignee: event.target.value
+                        })
+                      }
+                    >
+                      {["Unassigned", ...USERS].map(name => (
+                        <option key={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="form-actions">
+                  <button
+                    className="btn outline"
+                    onClick={() =>
+                      navigate("Punch Lists")
+                    }
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    className="btn primary"
+                    onClick={createPunch}
+                  >
+                    <Save size={17} />
+                    Create Punch
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
+
+          {/* PROJECT MANAGEMENT */}
+
+          {page === "Manage Projects" && supervisor && (
+            <>
+              <div className="page-heading">
+                <div>
+                  <div className="eyebrow">
+                    ADMINISTRATION / STRUCTURE
+                  </div>
+
+                  <h1>Manage Projects</h1>
+
+                  <p>
+                    Configure projects, buildings,
+                    floors, and lists.
+                  </p>
+                </div>
+
+                <button
+                  className="btn primary"
+                  onClick={createProject}
+                >
+                  <Plus size={17} />
+                  New Project
+                </button>
+              </div>
+
+              {structure.projects.map(project => (
+                <section
+                  className="panel"
+                  key={project.id}
+                >
+                  <div className="section-title">
+                    <h2>
+                      {project.name}
+                      {project.archived && " (Archived)"}
+                    </h2>
+
+                    <div className="stack">
+                      <button
+                        className="btn outline"
+                        onClick={() =>
+                          renameProject(project.id)
+                        }
+                      >
+                        Rename
+                      </button>
+
+                      <button
+                        className="btn outline"
+                        onClick={() =>
+                          archiveProject(project.id)
+                        }
+                      >
+                        <Archive size={16} />
+                        {project.archived
+                          ? "Restore"
+                          : "Archive"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    className="btn outline"
+                    onClick={() =>
+                      createBuilding(project.id)
+                    }
+                  >
+                    <Plus size={16} />
+                    Add Building
+                  </button>
+
+                  {project.buildings.map(building => (
+                    <div
+                      key={building.id}
+                      className="notice"
+                      style={{
+                        display: "block",
+                        marginTop: 15
+                      }}
+                    >
+                      <div className="section-title">
+                        <h3>{building.name}</h3>
+
+                        <button
+                          className="btn outline"
+                          onClick={() =>
+                            renameBuilding(
+                              project.id,
+                              building.id
+                            )
+                          }
+                        >
+                          Rename
+                        </button>
+                      </div>
+
+                      {building.floors.map(floor => (
+                        <div
+                          key={floor.id}
+                          className="mission"
+                        >
+                          <span style={{ flex: 1 }}>
+                            {floor.name}
+                          </span>
+
+                          <button
+                            className="btn outline"
+                            onClick={() =>
+                              renameFloor(
+                                project.id,
+                                building.id,
+                                floor.id
+                              )
+                            }
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      ))}
+
+                      <button
+                        className="btn outline"
+                        onClick={() =>
+                          createFloor(
+                            project.id,
+                            building.id
+                          )
+                        }
+                      >
+                        <Plus size={16} />
+                        Add Floor
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              ))}
+
+              <section className="panel">
+                <h2>Active Workspace</h2>
+
+                <label>
+                  Project
+
+                  <select
+                    value={activeProject?.id || ""}
+                    onChange={event => {
+                      const project =
+                        structure.projects.find(
+                          p => p.id === event.target.value
+                        );
+
+                      setPreferences(previous => ({
+                        ...previous,
+                        activeProjectId: project.id,
+                        activeBuildingId:
+                          project.buildings[0]?.id || ""
+                      }));
+                    }}
+                  >
+                    {structure.projects.map(project => (
+                      <option
+                        key={project.id}
+                        value={project.id}
+                      >
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Building
+
+                  <select
+                    value={activeBuilding?.id || ""}
+                    onChange={event =>
+                      setPreferences(previous => ({
+                        ...previous,
+                        activeBuildingId:
+                          event.target.value
+                      }))
+                    }
+                  >
+                    {activeProject?.buildings.map(
+                      building => (
+                        <option
+                          key={building.id}
+                          value={building.id}
+                        >
+                          {building.name}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </label>
+              </section>
+            </>
+          )}
+
+          {/* FLOOR PLANS */}
+
+          {page === "Floor Plans" && (
+            <section className="panel placeholder">
+              <MapPinned size={46} />
+
+              <h2>Interactive Floor Plans</h2>
+
+              <p>
+                The location structure is ready for
+                future floor-plan markers and linked
+                punch items.
+              </p>
+            </section>
+          )}
+
+          {/* ADMINISTRATION */}
+
+          {page === "Administration" && (
+            <>
+              <div className="page-heading">
+                <div>
+                  <div className="eyebrow">
+                    SYSTEM / SETTINGS
+                  </div>
+
+                  <h1>Administration</h1>
+                </div>
+              </div>
+
+              <div className="dashboard-grid">
+                <section className="panel">
+                  <h2>Preview User</h2>
+
+                  <p className="muted">
+                    Demo role switching only.
+                  </p>
+
+                  <label>
+                    User
+
+                    <select
+                      value={user}
+                      onChange={event => {
+                        const name = event.target.value;
+
+                        setUser(name);
+
+                        setRole(
+                          name === "Clancy"
+                            ? "Supervisor"
+                            : "Technician"
+                        );
+                      }}
+                    >
+                      {USERS.map(name => (
+                        <option key={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="notice">
+                    <ShieldCheck size={18} />
+
+                    Supervisor approval required.
+                  </div>
+                </section>
+
+                <section className="panel">
+                  <h2>Backup & Restore</h2>
+
+                  <p className="muted">
+                    Data is stored in this browser.
+                  </p>
+
+                  <div className="stack">
+                    <button
+                      className="btn outline"
+                      onClick={exportBackup}
+                    >
+                      <Download size={17} />
+                      Export Backup
+                    </button>
+
+                    <button
+                      className="btn outline"
+                      onClick={() =>
+                        importRef.current?.click()
+                      }
+                    >
+                      <Upload size={17} />
+                      Import Backup
+                    </button>
+
+                    <input
+                      ref={importRef}
+                      type="file"
+                      accept=".json"
+                      hidden
+                      onChange={importBackup}
+                    />
+                  </div>
+                </section>
+              </div>
+            </>
+          )}
+
+        </div>
+      </main>
+
+      {/* PUNCH DETAILS */}
+
+      {activeItem && (
+        <div
+          className="overlay"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) {
+              setActiveItemId(null);
+            }
+          }}
+        >
+          <div className="drawer">
+            <div className="drawer-top">
+              <div>
+                <span className="eyebrow">
+                  PUNCH ITEM / {activeItem.id}
+                </span>
+
+                <h2>{activeItem.title}</h2>
+              </div>
+
+              <button
+                className="icon-btn"
+                onClick={() => setActiveItemId(null)}
+              >
+                <X />
+              </button>
+            </div>
+
+            <div className="drawer-body">
+              <div className="drawer-badges">
+                <span
+                  className={
+                    "badge " +
+                    statusClass(activeItem.status)
+                  }
+                >
+                  {activeItem.status}
+                </span>
+
+                <span className="badge neutral">
+                  {activeItem.priority}
+                </span>
+              </div>
+
+              <p>{activeItem.description}</p>
+
+              <div className="detail-grid">
+                {[
+                  ["Room", activeItem.room],
+                  ["Floor", activeItem.floor],
+                  ["Building", activeItem.building],
+                  ["Assigned", activeItem.assignee],
+                  ["Category", activeItem.category],
+                  ["Created by", activeItem.creator]
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <small>{label}</small>
+                    <b>{value}</b>
+                  </div>
+                ))}
+              </div>
+
+              <h3>Workflow</h3>
+
+              <div className="action-grid">
+                {canEdit(activeItem) &&
+                  ["Open", "Reopened"].includes(
+                    activeItem.status
+                  ) && (
+                    <button
+                      className="btn outline"
+                      onClick={() =>
+                        updateItem(
+                          activeItem.id,
+                          { status: "In Progress" },
+                          "Started work"
+                        )
+                      }
+                    >
+                      Start Work
+                    </button>
+                  )}
+
+                {canEdit(activeItem) &&
+                  activeItem.status === "In Progress" && (
+                    <button
+                      className="btn primary"
+                      onClick={() =>
+                        updateItem(
+                          activeItem.id,
+                          {
+                            status: "Ready for Review"
+                          },
+                          "Submitted for review"
+                        )
+                      }
+                    >
+                      Submit for Review
+                    </button>
+                  )}
+
+                {supervisor &&
+                  activeItem.status ===
+                    "Ready for Review" && (
+                    <>
+                      <button
+                        className="btn primary"
+                        onClick={() =>
+                          updateItem(
+                            activeItem.id,
+                            { status: "Approved" },
+                            "Approved"
+                          )
+                        }
+                      >
+                        Approve
+                      </button>
+
+                      <button
+                        className="btn outline"
+                        onClick={() =>
+                          updateItem(
+                            activeItem.id,
+                            { status: "Reopened" },
+                            "Reopened"
+                          )
+                        }
+                      >
+                        Reopen
+                      </button>
+                    </>
+                  )}
+
+                {supervisor && (
+                  <button
+                    className="btn outline"
+                    onClick={() =>
+                      chooseMove(activeItem.id)
+                    }
+                  >
+                    <MoveRight size={17} />
+                    Move to List
+                  </button>
+                )}
+              </div>
+
+              {canEdit(activeItem) && (
+                <>
+                  <h3>Assignment</h3>
+
+                  <select
+                    value={activeItem.assignee}
+                    onChange={event =>
+                      updateItem(
+                        activeItem.id,
+                        {
+                          assignee: event.target.value
+                        },
+                        "Updated assignment"
+                      )
+                    }
+                  >
+                    {["Unassigned", ...USERS].map(
+                      name => (
+                        <option key={name}>
+                          {name}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </>
+              )}
+
+              <h3>Attachments</h3>
+
+              {activeItem.attachments.map(
+                (attachment, index) => (
+                  <a
+                    key={index}
+                    className="attachment"
+                    href={attachment.url}
+                    download={attachment.name}
+                  >
+                    📎 {attachment.name}
+                  </a>
+                )
+              )}
+
+              {canEdit(activeItem) && (
+                <>
+                  <button
+                    className="btn outline"
+                    onClick={() =>
+                      uploadRef.current?.click()
+                    }
+                  >
+                    <Camera size={17} />
+                    Add Photo / File
+                  </button>
+
+                  <input
+                    ref={uploadRef}
+                    type="file"
+                    accept="image/*,.pdf"
+                    hidden
+                    onChange={attachFile}
+                  />
+                </>
+              )}
+
+              <h3>Activity Timeline</h3>
+
+              <div className="timeline">
+                {activeItem.history.map(
+                  (entry, index) => (
+                    <div key={index}>
+                      <span className="timeline-dot" />
+
+                      <div>
+                        <b>{entry.text}</b>
+                        <small>{entry.at}</small>
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UNDO */}
+
+      {undoState && (
+        <button
+          className="undo"
+          onClick={() => {
+            setItems(undoState);
+            setUndoState(null);
+            notify("Previous change restored");
+          }}
+        >
+          <Undo2 size={16} />
+          Undo Last Change
+        </button>
+      )}
+
+      {/* NOTIFICATIONS */}
+
+      {message && (
+        <div className="toast" role="status">
+          {message}
+        </div>
+      )}
+    </div>
+  );
+}
+
+createRoot(
+  document.getElementById("root")
+).render(<App />);
