@@ -35,7 +35,7 @@ jobs:
         run: npm install
 
       - name: Build Seiko
-        run: npm run build -- --base=/seiko/
+        run: npm run build -- --base=/Seiko/
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
